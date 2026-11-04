@@ -1,9 +1,15 @@
-# Kataline — escritorio con Tauri (0.5.0)
+# Kataline — escritorio con Tauri (0.5.1)
 
 Primera versión de Tauri que guarda documentos **.kln** de verdad, igual que
 Electron 0.2.0: Archivo → Abrir…, Nuevo, Guardar como, Renombrar, «Mis Katalines…»,
 plantillas y ajustes locales. Electron sigue siendo el respaldo; su repositorio
 «kataline» no se toca.
+
+## Novedades de la 0.5.1
+- **Imprimir:** ya no sale primero una ventana de vista previa en blanco; solo la correcta.
+- **ePUB:** nueva casilla «Cada nodo de primer nivel empieza en página nueva (capítulos)». Marcada = como antes
+  (un archivo por capítulo). Desmarcada = el libro corre continuo, sin saltos de página, y la tabla de contenido
+  sigue apuntando a cada nodo de primer nivel.
 
 ## Novedades de la 0.5.0 (Bloque B)
 - **Exportar:** ePUB, RTF, HTML, texto, OPML, Markdown, «para imprimir» y el respaldo completo

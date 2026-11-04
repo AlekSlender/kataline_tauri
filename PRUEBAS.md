@@ -1,4 +1,12 @@
-# Lista de pruebas — Bloque B (exportar, portapapeles, imprimir, arrastrar) en Tauri 0.5.0
+# Lista de pruebas — Bloque B en Tauri 0.5.1 (versión del .exe: 0.5.1)
+
+## 0. Nuevo en 0.5.1
+- [ ] «Imprimir»: aparece **una sola** ventana de impresión, con la vista previa correcta (sin la ventana en blanco)
+- [ ] Exportar ePUB con la casilla «Cada nodo de primer nivel empieza en página nueva» **marcada**: cada nodo de primer nivel empieza en página nueva
+- [ ] Con la casilla **desmarcada**: el texto corre continuo, sin saltos de página; el índice del lector sigue llevando a cada nodo de primer nivel
+- [ ] La casilla solo aparece al elegir ePUB
+
+# (Lista completa del Bloque B)
 
 Marca cada una: ✅ bien · ⚠️ raro (anota qué) · ❌ mal. Primero Windows; después Mac si puedes.
 Antes de empezar: Archivo debe decir «Abrir…» y «Mis Katalines…», y `kataline.exe` debe ser versión **0.5.0**
