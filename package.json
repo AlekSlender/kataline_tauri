@@ -1,8 +1,8 @@
 {
-  "name": "kataline-tauri-prototipo",
-  "version": "0.3.0-tauri-proto",
+  "name": "kataline-tauri",
+  "version": "0.4.0",
   "private": true,
-  "description": "Prototipo mínimo de Kataline con Tauri 2",
+  "description": "Kataline con Tauri 2",
   "scripts": {
     "tauri": "tauri"
   },
