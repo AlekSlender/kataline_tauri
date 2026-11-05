@@ -1,9 +1,15 @@
-# Kataline — escritorio con Tauri (0.5.2)
+# Kataline — escritorio con Tauri (0.6.0)
 
 Primera versión de Tauri que guarda documentos **.kln** de verdad, igual que
 Electron 0.2.0: Archivo → Abrir…, Nuevo, Guardar como, Renombrar, «Mis Katalines…»,
 plantillas y ajustes locales. Electron sigue siendo el respaldo; su repositorio
 «kataline» no se toca.
+
+## Novedades de la 0.6.0
+- **Doble clic en un `.kln`** abre el documento en Kataline (si ya está abierta, lo añade a la ventana).
+- **Ícono nuevo** (el logo de Kataline) en Windows, Mac y Linux.
+- **«Acerca de»** (dentro de Ayuda) ahora muestra la versión.
+- El instalador de Windows y el de Mac registran la extensión `.kln`. Con el `.exe` suelto: clic derecho en un `.kln` → Abrir con → Elegir otra aplicación → Kataline (marcar «Usar siempre»).
 
 ## Novedades de la 0.5.2
 - **RTF:** más espacio entre el final de la Nota de un nodo y el texto del nodo siguiente.

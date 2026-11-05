@@ -42,9 +42,18 @@
         throw new Error(typeof e === "string" ? e : (e && e.message) || String(e));
       });
     },
+    // Bloque C: archivos .kln que llegaron por doble clic antes de que la página terminara de cargar
+    archivosPendientes: function () { return llamar("kl_take_pending"); },
     leerPortapapeles: function () { return llamar("kl_clip_read"); },
     imprimirExterno: function (nombre, html) { return llamar("kl_print_external", { nombre: String(nombre), html: String(html) }); },
   };
+
+  // Doble clic en un .kln con el programa ya abierto: Rust avisa con este evento
+  if (T.event && T.event.listen) {
+    T.event.listen("kl-abrir", function (ev) {
+      if (window.klAbrirRutas && ev && ev.payload && ev.payload.length) window.klAbrirRutas(ev.payload);
+    });
+  }
 
   // Archivos soltados sobre la ventana: nunca deben reemplazar la página. Las zonas que sí aceptan
   // imágenes (las Notas) ya manejan su propio «drop»; esto solo cubre el resto de la ventana.

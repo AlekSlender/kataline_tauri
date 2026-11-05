@@ -11,11 +11,44 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use tauri::ipc::{InvokeBody, Request};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 struct Estado(Mutex<Almacen>);
+
+/// Archivos .kln que llegaron por doble clic. Mientras la página no termina de cargar (`listo` = false)
+/// se guardan aquí; cuando ya está lista se le avisan directo con el evento «kl-abrir».
+struct Pendientes(Mutex<(bool, Vec<String>)>);
+
+/// De una lista de argumentos (o de rutas) deja solo los archivos .kln que existen.
+fn rutas_kln<I: IntoIterator<Item = String>>(it: I) -> Vec<String> {
+    it.into_iter()
+        .filter(|a| a.to_lowercase().ends_with(".kln") && std::path::Path::new(a).is_file())
+        .collect()
+}
+
+fn entregar_rutas(app: &AppHandle, rutas: Vec<String>) {
+    if rutas.is_empty() {
+        return;
+    }
+    let p = app.state::<Pendientes>();
+    let mut g = p.0.lock().unwrap_or_else(|x| x.into_inner());
+    if g.0 {
+        let _ = app.emit("kl-abrir", rutas);
+    } else {
+        g.1.extend(rutas);
+    }
+}
+
+/// La página llama a esto cuando termina de cargar: devuelve los archivos que llegaron antes.
+#[tauri::command]
+async fn kl_take_pending(p: State<'_, Pendientes>) -> Result<Value, String> {
+    let mut g = p.0.lock().unwrap_or_else(|x| x.into_inner());
+    g.0 = true;
+    let v = std::mem::take(&mut g.1);
+    Ok(json!(v))
+}
 
 fn bloquear<'a>(e: &'a State<'_, Estado>) -> MutexGuard<'a, Almacen> {
     e.0.lock().unwrap_or_else(|x| x.into_inner())
@@ -33,7 +66,9 @@ fn texto_de(v: Option<Value>) -> String {
 
 #[tauri::command]
 async fn kl_info(estado: State<'_, Estado>) -> Result<Value, String> {
-    Ok(bloquear(&estado).info())
+    let mut v = bloquear(&estado).info();
+    v["version"] = json!(env!("CARGO_PKG_VERSION"));
+    Ok(v)
 }
 
 #[tauri::command]
@@ -420,11 +455,13 @@ pub fn run() {
     // Una sola copia del programa a la vez
     #[cfg(desktop)]
     {
-        b = b.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        b = b.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
                 let _ = w.set_focus();
             }
+            // Doble clic en un .kln con el programa ya abierto: la segunda copia manda su ruta y se cierra
+            entregar_rutas(app, rutas_kln(args.into_iter().skip(1)));
         }));
     }
 
@@ -451,10 +488,13 @@ pub fn run() {
             kl_save_file,
             kl_clip_read,
             kl_print_external,
+            kl_take_pending,
         ])
         .setup(|app| {
             let almacen = Almacen::nuevo(entorno(app));
             app.manage(Estado(Mutex::new(almacen)));
+            // Archivos .kln con los que se lanzó el programa (Windows y Linux; en Mac llegan por RunEvent::Opened)
+            app.manage(Pendientes(Mutex::new((false, rutas_kln(std::env::args().skip(1))))));
 
             // La ventana se crea aquí (no desde la configuración) para poder vigilar la navegación:
             // si la página intenta salir a un sitio web, se abre en el navegador del sistema.
@@ -480,6 +520,17 @@ pub fn run() {
                 .build()?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error al iniciar Kataline");
+        .build(tauri::generate_context!())
+        .expect("error al iniciar Kataline")
+        .run(|_app, _evento| {
+            // macOS: doble clic en un .kln (o «Abrir con…») llega como evento, no como argumento
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _evento {
+                let rutas = urls
+                    .iter()
+                    .filter_map(|u| u.to_file_path().ok())
+                    .map(|p| p.to_string_lossy().to_string());
+                entregar_rutas(_app, rutas_kln(rutas));
+            }
+        });
 }
