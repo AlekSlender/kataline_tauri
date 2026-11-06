@@ -1882,7 +1882,7 @@ dependencies = [
 
 [[package]]
 name = "kataline"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "arboard",
  "serde",

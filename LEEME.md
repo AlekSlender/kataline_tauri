@@ -1,4 +1,4 @@
-# Kataline — escritorio con Tauri (0.6.0)
+# Kataline — escritorio con Tauri (0.6.1)
 
 Primera versión de Tauri que guarda documentos **.kln** de verdad, igual que
 Electron 0.2.0: Archivo → Abrir…, Nuevo, Guardar como, Renombrar, «Mis Katalines…»,

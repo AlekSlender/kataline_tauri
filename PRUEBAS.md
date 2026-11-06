@@ -1,7 +1,16 @@
-# Lista de pruebas — Bloque C en Tauri 0.6.0 (versión del .exe: 0.6.0)
+# Pruebas nuevas de la 0.6.1 (mejoras)
+
+- [ ] Clic derecho en el margen de un nodo → «Seleccionar todos» marca todo, incluso ramas plegadas.
+- [ ] Poner un Estilo a un nodo suelto; luego «Aplicar al Nivel» desde otro nodo: el suelto se respeta y los demás del nivel cambian. Ctrl+Z lo revierte.
+- [ ] Clic derecho en un texto sin seleccionar → «Pegar» (nodo y Nota; texto simple y copiado de Word). **Aquí se prueba la lectura nativa del portapapeles.**
+- [ ] Temas: Crema se distingue de Sepia; resaltado más tenue en claros; Luminoso primero.
+- [ ] Nota nueva vacía + Retroceso la cierra.
+- [ ] Nota con solo imagen o solo tabla: sale la «N», se oculta y aparece al imprimir.
+
+# Lista de pruebas — Bloque C en Tauri 0.6.1 (versión del .exe: 0.6.1)
 
 ## Windows, .exe suelto
-- [ ] Ayuda → Acerca de: aparece «Versión: 0.6.0 beta».
+- [ ] Ayuda → Acerca de: aparece «Versión: 0.6.1 beta».
 - [ ] El ícono nuevo se ve en la ventana, la barra de tareas y el archivo `kataline.exe`.
 - [ ] Clic derecho en un `.kln` → Abrir con → Kataline: se abre el documento.
 - [ ] Con Kataline abierta, repetir lo anterior con otro `.kln`: se añade a la misma ventana (no abre una segunda).

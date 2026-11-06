@@ -1,6 +1,6 @@
 [package]
 name = "kataline"
-version = "0.6.0"
+version = "0.6.1"
 description = "Kataline - programa de escritorio con Tauri 2"
 edition = "2021"
 rust-version = "1.77.2"
