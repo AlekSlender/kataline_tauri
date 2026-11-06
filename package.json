@@ -1,6 +1,6 @@
 {
   "name": "kataline-tauri",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "private": true,
   "description": "Kataline con Tauri 2",
   "scripts": {

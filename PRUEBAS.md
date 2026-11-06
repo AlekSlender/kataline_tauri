@@ -1,3 +1,12 @@
+# Pruebas nuevas de la 0.6.2
+
+- [ ] Seleccionar texto → clic derecho → «Color de texto» abre la paleta y aplica el color.
+- [ ] Arrastrar una imagen dentro de una Nota o un nodo: se mueve, no se duplica (probar también en el .exe).
+- [ ] Texto con color claro en tema oscuro; pasar a un tema claro: se oscurece y se lee; volver: recupera el color.
+- [ ] Abrir una Nota y desplegar una rama: entrada suave. Cargar el documento: sin animación. Cerrar: inmediato.
+- [ ] Luminoso: fondo blanco con acento azul, distinto de Crema.
+- [ ] RTF exportado con una tabla dentro de una viñeta: sale como tabla (abrir en Word).
+
 # Pruebas nuevas de la 0.6.1 (mejoras)
 
 - [ ] Clic derecho en el margen de un nodo → «Seleccionar todos» marca todo, incluso ramas plegadas.
@@ -7,10 +16,10 @@
 - [ ] Nota nueva vacía + Retroceso la cierra.
 - [ ] Nota con solo imagen o solo tabla: sale la «N», se oculta y aparece al imprimir.
 
-# Lista de pruebas — Bloque C en Tauri 0.6.1 (versión del .exe: 0.6.1)
+# Lista de pruebas — Bloque C en Tauri 0.6.2 (versión del .exe: 0.6.2)
 
 ## Windows, .exe suelto
-- [ ] Ayuda → Acerca de: aparece «Versión: 0.6.1 beta».
+- [ ] Ayuda → Acerca de: aparece «Versión: 0.6.2 beta».
 - [ ] El ícono nuevo se ve en la ventana, la barra de tareas y el archivo `kataline.exe`.
 - [ ] Clic derecho en un `.kln` → Abrir con → Kataline: se abre el documento.
 - [ ] Con Kataline abierta, repetir lo anterior con otro `.kln`: se añade a la misma ventana (no abre una segunda).
