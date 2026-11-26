@@ -1,0 +1,48 @@
+name: Compilar Kataline para Android (APK de prueba)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  android:
+    name: APK para Android
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # Android necesita Java 17 (la máquina trae otra por defecto)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Preparar el proyecto de Android
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npx tauri android init --ci
+
+      - name: Compilar el APK (celulares y tabletas de 64 bits)
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npx tauri android build --apk --debug --target aarch64 --ci
+
+      - name: Guardar el APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: Kataline-Android-APK
+          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
