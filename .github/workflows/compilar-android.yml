@@ -36,6 +36,67 @@ jobs:
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           npx tauri android init --ci 2>&1 | tee init-android.log
 
+      # Barras del sistema oscuras con iconos claros, y el teclado achica la pantalla en vez de empujarla
+      - name: Ajustar barras y teclado de Android
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, re, sys
+          fs = glob.glob("src-tauri/gen/android/app/src/main/java/**/MainActivity.kt", recursive=True)
+          if len(fs) != 1:
+              sys.exit("No encontré MainActivity.kt: " + str(fs))
+          f = fs[0]
+          old = open(f, encoding="utf-8").read()
+          m = re.search(r"^package\s+(\S+)", old, re.M)
+          if not m or "TauriActivity" not in old:
+              sys.exit("MainActivity.kt no tiene la forma esperada:\n" + old)
+          kt = """package PKG
+
+          import android.graphics.Color
+          import android.os.Build
+          import android.os.Bundle
+          import android.view.View
+          import android.view.WindowManager
+          import androidx.core.view.ViewCompat
+          import androidx.core.view.WindowCompat
+          import androidx.core.view.WindowInsetsCompat
+          import androidx.core.view.WindowInsetsControllerCompat
+
+          class MainActivity : TauriActivity() {
+            override fun onCreate(savedInstanceState: Bundle?) {
+              super.onCreate(savedInstanceState)
+              val bar = Color.parseColor("#1E1A16")
+              WindowCompat.setDecorFitsSystemWindows(window, false)
+              window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+              window.decorView.setBackgroundColor(bar)
+              window.statusBarColor = bar
+              window.navigationBarColor = bar
+              if (Build.VERSION.SDK_INT >= 29) {
+                window.isNavigationBarContrastEnforced = false
+              }
+              val ctl = WindowInsetsControllerCompat(window, window.decorView)
+              ctl.isAppearanceLightStatusBars = false
+              ctl.isAppearanceLightNavigationBars = false
+              val content = findViewById<View>(android.R.id.content)
+              ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
+                val b = insets.getInsets(
+                  WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+                )
+                v.setPadding(b.left, b.top, b.right, b.bottom)
+                WindowInsetsCompat.CONSUMED
+              }
+              ViewCompat.requestApplyInsets(content)
+            }
+          }
+          """
+          import textwrap
+          kt = textwrap.dedent(kt).replace("PKG", m.group(1))
+          open(f, "w", encoding="utf-8").write(kt)
+          print("MainActivity.kt reemplazado:", f)
+          PY
+
       # Sin --ci aquí: en GitHub la variable CI ya está activa y esta orden no acepta la opción
       - name: Compilar el APK (celulares y tabletas de 64 bits)
         shell: bash
