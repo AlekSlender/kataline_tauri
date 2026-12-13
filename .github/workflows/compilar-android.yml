@@ -2,6 +2,14 @@ name: Compilar Kataline para Android (APK de prueba)
 
 on:
   workflow_dispatch:
+    inputs:
+      tipo:
+        description: "Tipo de APK: release (ligero, el normal) o depuracion (por si el release falla)"
+        type: choice
+        default: release
+        options:
+          - release
+          - depuracion
 
 jobs:
   android:
@@ -9,6 +17,20 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
+
+      # Sin la llave de firma no tiene caso compilar: se avisa de una vez
+      - name: Comprobar la llave de firma
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for v in KS_B64 KS_PASS KS_ALIAS KEY_PASS; do
+            if [ -z "${!v}" ]; then echo "Falta el secret de la llave de firma ($v). Revisa Settings > Secrets and variables > Actions."; exit 1; fi
+          done
+          echo "Llave de firma: todos los secrets están."
 
       # Android necesita Java 17 (la máquina trae otra por defecto)
       - uses: actions/setup-java@v5
@@ -98,11 +120,39 @@ jobs:
           PY
 
       # Sin --ci aquí: en GitHub la variable CI ya está activa y esta orden no acepta la opción
+      # release = versión ligera (por defecto); depuracion = la de antes (pesada), por si el release falla
       - name: Compilar el APK (celulares y tabletas de 64 bits)
         shell: bash
+        env:
+          TIPO: ${{ github.event.inputs.tipo }}
         run: |
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          npx tauri android build --apk true --debug --target aarch64 --verbose 2>&1 | tee build-android.log
+          FLAG=""
+          if [ "$TIPO" = "depuracion" ]; then FLAG="--debug"; fi
+          echo "Tipo de APK: ${TIPO:-release}"
+          npx tauri android build --apk true $FLAG --target aarch64 --verbose 2>&1 | tee build-android.log
+
+      # Firma con la llave fija: así cada versión nueva se instala encima de la anterior
+      - name: Firmar el APK con la llave de Kataline
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -e
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "build-tools: $BT"
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)
+          if [ -z "$APK" ]; then echo "No encontré el APK compilado"; exit 1; fi
+          echo "APK sin firmar o con firma de depuración: $APK"
+          echo "$KS_B64" | base64 -d > llave.p12
+          "$BT/zipalign" -f -p 4 "$APK" alineado.apk
+          "$BT/apksigner" sign --ks llave.p12 --ks-type pkcs12 --ks-key-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out Kataline-firmado.apk alineado.apk
+          "$BT/apksigner" verify --print-certs Kataline-firmado.apk
+          rm -f llave.p12
+          ls -la Kataline-firmado.apk
 
       - name: Mostrar el final del registro si falló
         if: failure()
@@ -124,5 +174,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: Kataline-Android-APK
-          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          path: Kataline-firmado.apk
           if-no-files-found: error
