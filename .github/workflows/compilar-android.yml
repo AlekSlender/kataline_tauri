@@ -1,0 +1,269 @@
+name: Compilar Kataline para Android (APK de prueba)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tipo:
+        description: "Tipo de APK: release (ligero, el normal) o depuracion (por si el release falla)"
+        type: choice
+        default: release
+        options:
+          - release
+          - depuracion
+
+jobs:
+  android:
+    name: APK para Android
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # Sin la llave de firma no tiene caso compilar: se avisa de una vez
+      - name: Comprobar la llave de firma
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for v in KS_B64 KS_PASS KS_ALIAS KEY_PASS; do
+            if [ -z "${!v}" ]; then echo "Falta el secret de la llave de firma ($v). Revisa Settings > Secrets and variables > Actions."; exit 1; fi
+          done
+          echo "Llave de firma: todos los secrets están."
+
+      # Android necesita Java 17 (la máquina trae otra por defecto)
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Preparar el proyecto de Android
+        shell: bash
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npx tauri android init --ci 2>&1 | tee init-android.log
+
+      # Barras del sistema oscuras con iconos claros, y el teclado achica la pantalla en vez de empujarla
+      - name: Ajustar barras y teclado de Android
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, re, sys
+          fs = glob.glob("src-tauri/gen/android/app/src/main/java/**/MainActivity.kt", recursive=True)
+          if len(fs) != 1:
+              sys.exit("No encontré MainActivity.kt: " + str(fs))
+          f = fs[0]
+          old = open(f, encoding="utf-8").read()
+          m = re.search(r"^package\s+(\S+)", old, re.M)
+          if not m or "TauriActivity" not in old:
+              sys.exit("MainActivity.kt no tiene la forma esperada:\n" + old)
+          kt = """package PKG
+
+          import android.annotation.SuppressLint
+          import android.content.ContentValues
+          import android.content.Intent
+          import android.graphics.Color
+          import android.net.Uri
+          import android.os.Environment
+          import android.provider.MediaStore
+          import android.util.Base64
+          import android.webkit.JavascriptInterface
+          import android.webkit.WebView
+          import android.os.Build
+          import android.os.Bundle
+          import android.view.View
+          import android.view.WindowManager
+          import androidx.core.view.ViewCompat
+          import androidx.core.view.WindowCompat
+          import androidx.core.view.WindowInsetsCompat
+          import androidx.core.view.WindowInsetsControllerCompat
+
+          // Exportar en Android: guardar en Descargas y abrir el menú de compartir (la página lo llama como KatalineAndroid)
+          @SuppressLint("NewApi")
+          class KlAndroid(private val act: MainActivity) {
+            private fun escribir(nombre: String, mime: String, b64: String): Uri {
+              if (Build.VERSION.SDK_INT < 29) throw Exception("Requiere Android 10 o superior")
+              val bytes = Base64.decode(b64, Base64.DEFAULT)
+              val r = act.contentResolver
+              val v = ContentValues()
+              v.put(MediaStore.MediaColumns.DISPLAY_NAME, nombre)
+              v.put(MediaStore.MediaColumns.MIME_TYPE, mime)
+              v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+              v.put(MediaStore.MediaColumns.IS_PENDING, 1)
+              val uri = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: throw Exception("No se pudo crear el archivo")
+              try {
+                val os = r.openOutputStream(uri) ?: throw Exception("No se pudo abrir el archivo")
+                os.use { it.write(bytes) }
+                val fin = ContentValues()
+                fin.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                r.update(uri, fin, null, null)
+              } catch (e: Exception) {
+                r.delete(uri, null, null)
+                throw e
+              }
+              return uri
+            }
+
+            private fun nombreFinal(uri: Uri, pedido: String): String {
+              try {
+                val c = act.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
+                if (c != null) {
+                  c.use { if (it.moveToFirst()) return it.getString(0) }
+                }
+              } catch (e: Exception) {
+              }
+              return pedido
+            }
+
+            @JavascriptInterface
+            fun guardar(nombre: String, mime: String, b64: String): String {
+              return try {
+                val uri = escribir(nombre, mime, b64)
+                "ok:" + nombreFinal(uri, nombre)
+              } catch (e: Exception) {
+                "error:" + (e.message ?: e.toString())
+              }
+            }
+
+            @JavascriptInterface
+            fun compartir(nombre: String, mime: String, b64: String): String {
+              return try {
+                val uri = escribir(nombre, mime, b64)
+                val i = Intent(Intent.ACTION_SEND)
+                i.type = if (mime == "application/octet-stream") "*/*" else mime
+                i.putExtra(Intent.EXTRA_STREAM, uri)
+                i.putExtra(Intent.EXTRA_SUBJECT, nombre)
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                act.runOnUiThread { act.startActivity(Intent.createChooser(i, null)) }
+                "ok:" + nombreFinal(uri, nombre)
+              } catch (e: Exception) {
+                "error:" + (e.message ?: e.toString())
+              }
+            }
+          }
+
+          class MainActivity : TauriActivity() {
+            override fun onWebViewCreate(webView: WebView) {
+              webView.addJavascriptInterface(KlAndroid(this), "KatalineAndroid")
+            }
+
+            override fun onCreate(savedInstanceState: Bundle?) {
+              super.onCreate(savedInstanceState)
+              val bar = Color.parseColor("#1E1A16")
+              WindowCompat.setDecorFitsSystemWindows(window, false)
+              window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+              window.decorView.setBackgroundColor(bar)
+              window.statusBarColor = bar
+              window.navigationBarColor = bar
+              if (Build.VERSION.SDK_INT >= 29) {
+                window.isNavigationBarContrastEnforced = false
+              }
+              val ctl = WindowInsetsControllerCompat(window, window.decorView)
+              ctl.isAppearanceLightStatusBars = false
+              ctl.isAppearanceLightNavigationBars = false
+              val content = findViewById<View>(android.R.id.content)
+              ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
+                val b = insets.getInsets(
+                  WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+                )
+                v.setPadding(b.left, b.top, b.right, b.bottom)
+                WindowInsetsCompat.CONSUMED
+              }
+              ViewCompat.requestApplyInsets(content)
+            }
+          }
+          """
+          import textwrap
+          kt = textwrap.dedent(kt).replace("PKG", m.group(1))
+          open(f, "w", encoding="utf-8").write(kt)
+          print("MainActivity.kt reemplazado:", f)
+          PY
+
+      # Icono de Kataline (K con pluma): reemplaza el icono genérico del proyecto generado
+      - name: Poner el icono de Kataline
+        shell: bash
+        run: |
+          set -e
+          RES=src-tauri/gen/android/app/src/main/res
+          test -d "$RES" || { echo "No encontré $RES"; exit 1; }
+          echo "Iconos que traía el proyecto:"
+          find "$RES" -name 'ic_launcher*' | sort
+          find "$RES" -name 'ic_launcher*' -delete
+          cp -r src-tauri/icons/android-res/. "$RES/"
+          echo "Iconos de Kataline copiados:"
+          find "$RES" -name 'ic_launcher*' | sort
+
+      # Sin --ci aquí: en GitHub la variable CI ya está activa y esta orden no acepta la opción
+      # release = versión ligera (por defecto); depuracion = la de antes (pesada), por si el release falla
+      - name: Compilar el APK (celulares y tabletas de 64 bits)
+        shell: bash
+        env:
+          TIPO: ${{ github.event.inputs.tipo }}
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          FLAG=""
+          if [ "$TIPO" = "depuracion" ]; then FLAG="--debug"; fi
+          echo "Tipo de APK: ${TIPO:-release}"
+          npx tauri android build --apk true $FLAG --target aarch64 --verbose 2>&1 | tee build-android.log
+
+      # Firma con la llave fija: así cada versión nueva se instala encima de la anterior
+      - name: Firmar el APK con la llave de Kataline
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -e
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "build-tools: $BT"
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)
+          if [ -z "$APK" ]; then echo "No encontré el APK compilado"; exit 1; fi
+          echo "APK sin firmar o con firma de depuración: $APK"
+          echo "$KS_B64" | base64 -d > llave.p12
+          "$BT/zipalign" -f -p 4 "$APK" alineado.apk
+          "$BT/apksigner" sign --ks llave.p12 --ks-type pkcs12 --ks-key-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out Kataline-firmado.apk alineado.apk
+          "$BT/apksigner" verify --print-certs Kataline-firmado.apk
+          rm -f llave.p12
+          ls -la Kataline-firmado.apk
+
+      - name: Mostrar el final del registro si falló
+        if: failure()
+        shell: bash
+        run: tail -n 80 build-android.log || true
+
+      # El registro completo queda siempre guardado, aunque falle
+      - name: Guardar los registros
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Registros-Android
+          path: |
+            init-android.log
+            build-android.log
+          if-no-files-found: ignore
+
+      - name: Guardar el APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: Kataline-Android-APK
+          path: Kataline-firmado.apk
+          if-no-files-found: error
